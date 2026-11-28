@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.example.teammate.ui.theme.*
 
 data class ProjectTaskUiItem(
+    val id: String = "",
     val title: String,
     val subtitle: String? = null,
     val isCompleted: Boolean,
@@ -230,6 +231,7 @@ fun ProjectProgressCard(
 @Composable
 fun ProjectTasksCard(
     tasks: List<ProjectTaskUiItem>,
+    onTaskClick: (ProjectTaskUiItem) -> Unit = {},
     onAddTaskClick: () -> Unit = {}
 ) {
     Surface(
@@ -271,14 +273,25 @@ fun ProjectTasksCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            tasks.forEachIndexed { index, task ->
-                ProjectTaskRow(task = task)
-                if (index < tasks.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        thickness = 1.dp,
-                        color = DividerGray
+            if (tasks.isEmpty()) {
+                Text(
+                    text = "No tasks yet. Tap + to add one.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            } else {
+                tasks.forEachIndexed { index, task ->
+                    ProjectTaskRow(
+                        task = task,
+                        onClick = { onTaskClick(task) }
                     )
+                    if (index < tasks.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            thickness = 1.dp,
+                            color = DividerGray
+                        )
+                    }
                 }
             }
         }
@@ -287,10 +300,15 @@ fun ProjectTasksCard(
 
 @Composable
 private fun ProjectTaskRow(
-    task: ProjectTaskUiItem
+    task: ProjectTaskUiItem,
+    onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

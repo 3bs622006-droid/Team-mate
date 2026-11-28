@@ -1,55 +1,81 @@
 package com.example.teammate.ui.projects
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.teammate.state.TeamMateState
 import com.example.teammate.ui.theme.*
 
 @Composable
 fun ProjectDetailsScreen(
+    projectId: String = "p1",
     onBackClick: () -> Unit = {},
     onEditClick: () -> Unit = {}
 ) {
-    val sampleTasks = listOf(
-        ProjectTaskUiItem(
-            title = "Market research summary",
-            subtitle = "Done",
-            isCompleted = true,
-            showStatusBadge = true,
-            assigneeInitials = "AM",
-            assigneeBgColor = DarkGreen
-        ),
-        ProjectTaskUiItem(
-            title = "Work on slides to present",
-            subtitle = "In progress",
-            isCompleted = false,
-            showStatusBadge = false,
-            assigneeInitials = "SH",
-            assigneeBgColor = PrimaryGreen
-        ),
-        ProjectTaskUiItem(
-            title = "Brainstorm ideas",
-            subtitle = null,
-            isCompleted = false,
-            showStatusBadge = false,
-            assigneeInitials = "OK",
-            assigneeBgColor = StatusWarningText
-        )
-    )
+    val project = TeamMateState.projects.find { it.id == projectId }
+    val projectTasks = TeamMateState.tasks.filter { it.projectId == projectId }
 
-    val sampleResources = listOf(
-        ProjectResourceUiItem(
-            title = "Course Brief & Guidelines",
-            typeLabel = "PDF"
-        ),
-        ProjectResourceUiItem(
-            title = "Shared Presentation Slides",
-            typeLabel = "Google Slides"
+    var showAddTaskDialog by remember { mutableStateOf(false) }
+    var taskTitleInput by remember { mutableStateOf("") }
+    var selectedAssignee by remember {
+        mutableStateOf(
+            TeamMateState.teamMembers.firstOrNull()?.name ?: "Abdelrahman Mohamed"
         )
-    )
+    }
+    var taskDueDateInput by remember { mutableStateOf(project?.deadline ?: "25 April 2026") }
+
+    var showAddResourceDialog by remember { mutableStateOf(false) }
+    var resourceTitleInput by remember { mutableStateOf("") }
+    var resourceTypeInput by remember { mutableStateOf("Google Slides") }
+    val resources = remember {
+        mutableStateListOf(
+            ProjectResourceUiItem(
+                title = "Course Brief & Guidelines",
+                typeLabel = "PDF"
+            ),
+            ProjectResourceUiItem(
+                title = "Shared Presentation Slides",
+                typeLabel = "Google Slides"
+            )
+        )
+    }
+
+    val avatarColors = listOf(DarkGreen, PrimaryGreen, StatusWarningText, StatusInfoText)
+    val taskUiItems = projectTasks.mapIndexed { index, task ->
+        val initials = task.assigneeName
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifEmpty { "TM" }
+
+        ProjectTaskUiItem(
+            id = task.id,
+            title = task.title,
+            subtitle = if (task.isCompleted) "Done" else "In progress • ${task.dueDate}",
+            isCompleted = task.isCompleted,
+            showStatusBadge = task.isCompleted,
+            assigneeInitials = initials,
+            assigneeBgColor = avatarColors[index % avatarColors.size]
+        )
+    }
+
+    val completedCount = projectTasks.count { it.isCompleted }
+    val totalCount = projectTasks.size
+    val progressFloat = TeamMateState.getProjectProgress(projectId).coerceIn(0f, 1f)
+    val percentage = (progressFloat * 100).toInt()
+    val statusText = when {
+        percentage >= 80 -> "Needs Review"
+        percentage >= 50 -> "In Progress"
+        else -> "On Track"
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -72,32 +98,189 @@ fun ProjectDetailsScreen(
 
         item {
             ProjectHeaderBanner(
-                title = "Marketing",
-                code = "MN406L",
-                statusText = "On Track",
-                deadlineDate = "25 April 2026",
-                remainingText = "in 1 month"
+                title = project?.title ?: "Project",
+                code = project?.code ?: "CS301",
+                statusText = statusText,
+                deadlineDate = project?.deadline ?: "25 April 2026",
+                remainingText = "$totalCount tasks"
             )
         }
 
         item {
             ProjectProgressCard(
-                percentage = 33,
-                progress = 0.33f,
-                summaryText = "1 of 5 tasks completed • updates automatically"
+                percentage = percentage,
+                progress = progressFloat,
+                summaryText = "$completedCount of $totalCount tasks completed • updates automatically"
             )
         }
 
         item {
             ProjectTasksCard(
-                tasks = sampleTasks
+                tasks = taskUiItems,
+                onTaskClick = { clickedTask ->
+                    TeamMateState.toggleTaskCompletion(clickedTask.id)
+                },
+                onAddTaskClick = { showAddTaskDialog = true }
             )
         }
 
         item {
             ProjectResourcesCard(
-                resources = sampleResources
+                resources = resources,
+                onAddResourceClick = { showAddResourceDialog = true }
             )
         }
+    }
+
+    if (showAddTaskDialog) {
+        val teamNames = TeamMateState.teamMembers.map { it.name }
+            .ifEmpty { listOf("Abdelrahman Mohamed", "Asmaa Attia", "Norhan Khaled") }
+
+        AlertDialog(
+            containerColor = CardWhite,
+            onDismissRequest = {
+                showAddTaskDialog = false
+                taskTitleInput = ""
+            },
+            title = {
+                Text(
+                    text = "Add Task",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = taskTitleInput,
+                        onValueChange = { taskTitleInput = it },
+                        label = { Text("Task Title") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = taskDueDateInput,
+                        onValueChange = { taskDueDateInput = it },
+                        label = { Text("Due Date") },
+                        singleLine = true
+                    )
+                    Text(
+                        text = "Assign to:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                    teamNames.forEach { memberName ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedAssignee = memberName }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedAssignee == memberName,
+                                onClick = { selectedAssignee = memberName },
+                                colors = RadioButtonDefaults.colors(selectedColor = PrimaryGreen)
+                            )
+                            Text(
+                                text = memberName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanTitle = taskTitleInput.trim()
+                        if (cleanTitle.isNotEmpty()) {
+                            TeamMateState.addTask(
+                                projectId = projectId,
+                                title = cleanTitle,
+                                assigneeName = selectedAssignee,
+                                dueDate = taskDueDateInput.trim().ifEmpty { "25 April 2026" }
+                            )
+                            taskTitleInput = ""
+                            showAddTaskDialog = false
+                        }
+                    }
+                ) {
+                    Text("Add", color = PrimaryGreen, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddTaskDialog = false
+                        taskTitleInput = ""
+                    }
+                ) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showAddResourceDialog) {
+        AlertDialog(
+            containerColor = CardWhite,
+            onDismissRequest = {
+                showAddResourceDialog = false
+                resourceTitleInput = ""
+            },
+            title = {
+                Text(
+                    text = "Add Link or Resource",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = resourceTitleInput,
+                        onValueChange = { resourceTitleInput = it },
+                        label = { Text("Title") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = resourceTypeInput,
+                        onValueChange = { resourceTypeInput = it },
+                        label = { Text("Type (PDF, Link, Slides...)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanTitle = resourceTitleInput.trim()
+                        if (cleanTitle.isNotEmpty()) {
+                            resources.add(
+                                ProjectResourceUiItem(
+                                    title = cleanTitle,
+                                    typeLabel = resourceTypeInput.trim().ifEmpty { "Link" }
+                                )
+                            )
+                            resourceTitleInput = ""
+                            showAddResourceDialog = false
+                        }
+                    }
+                ) {
+                    Text("Add", color = PrimaryGreen, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddResourceDialog = false
+                        resourceTitleInput = ""
+                    }
+                ) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 }
