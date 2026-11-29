@@ -33,12 +33,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.teammate.ui.navigation.HeroBoundsTransform
 import com.example.teammate.ui.onboarding.TeamMateLogoIcon
 import com.example.teammate.ui.theme.BackgroundGray
 import com.example.teammate.ui.theme.BorderLight
 import com.example.teammate.ui.theme.CardWhite
 import com.example.teammate.ui.theme.PrimaryGreen
+import com.example.teammate.ui.theme.StatusErrorText
 import com.example.teammate.ui.theme.TeamMateTheme
 import com.example.teammate.ui.theme.TextHint
 import com.example.teammate.ui.theme.TextOnPrimary
@@ -55,7 +58,8 @@ fun LoginScreen(
     onForgotPassword: () -> Unit = {},
     onCreateAccount: () -> Unit = {},
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
-    sharedTransitionScope: SharedTransitionScope? = null
+    sharedTransitionScope: SharedTransitionScope? = null,
+    authViewModel: AuthViewModel = viewModel()
 ) {
     var email by remember { mutableStateOf("") }
     var studentId by remember { mutableStateOf("") }
@@ -64,6 +68,7 @@ fun LoginScreen(
 
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
+    val authState by authViewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = BackgroundGray
@@ -188,7 +193,7 @@ fun LoginScreen(
                 imeAction = ImeAction.Done,
                 onImeAction = {
                     focusManager.clearFocus()
-                    onLoginSuccess()
+                    authViewModel.login(email, password, onLoginSuccess)
                 }
             )
 
@@ -210,9 +215,20 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            // Error message
+            authState.error?.let {
+                Text(
+                    text = it,
+                    color = StatusErrorText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
+
             // Sign In Primary Button (Hero Shared Element)
             Button(
-                onClick = onLoginSuccess,
+                onClick = { authViewModel.login(email, password, onLoginSuccess) },
+                enabled = !authState.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -230,18 +246,28 @@ fun LoginScreen(
                 shape = PillShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PrimaryGreen,
-                    contentColor = TextOnPrimary
+                    contentColor = TextOnPrimary,
+                    disabledContainerColor = PrimaryGreen.copy(alpha = 0.6f),
+                    disabledContentColor = TextOnPrimary
                 ),
                 elevation = ButtonDefaults.buttonElevation(
                     defaultElevation = 0.dp,
                     pressedElevation = 0.dp
                 )
             ) {
-                Text(
-                    text = "Sign in",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                if (authState.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = TextOnPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Sign in",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
