@@ -20,12 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.teammate.state.TeamMateState
 
 private val Green = Color(0xFF1DB954)
 private val GreenLight = Color(0xFFE3F6EA)
@@ -66,6 +69,54 @@ data class ProfileData(
     val weeklyReport: Boolean = false
 )
 
+/**
+ * بتجهّز ProfileData من TeamMateState (اليوزر المسجل + مشاريعه + تاسكاته)
+ * وبتعرضها في ProfileScreen. استخدميها في AppNavigation.
+ */
+@Composable
+fun ProfileRoute(
+    modifier: Modifier = Modifier,
+    onSignOut: () -> Unit = {}
+) {
+    val user by TeamMateState.currentUser
+    val projects = TeamMateState.projects
+    val tasks = TeamMateState.tasks
+
+    val profileData = run {
+        val myProjects = projects.filter { user.id.isNotBlank() && user.id in it.memberIds }
+        val myTasks = tasks.filter { user.name.isNotBlank() && it.assigneeName == user.name }
+        val doneCount = myTasks.count { it.isCompleted }
+        val percent = if (myTasks.isEmpty()) 0 else (doneCount * 100) / myTasks.size
+
+        ProfileData(
+            initials = user.name.trim()
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("") { it.first().uppercase() },
+            name = user.name,
+            major = user.role,
+            term = "",
+            studentId = user.academicId,
+            projectsCount = myProjects.size,
+            tasksDone = doneCount,
+            onTimePercent = percent,
+            groups = myProjects.map {
+                ProfileGroup(name = "${it.title} ${it.code}", membersCount = it.memberIds.size)
+            },
+            deadlineReminders = true,
+            taskUpdates = true,
+            weeklyReport = false
+        )
+    }
+
+    ProfileScreen(
+        modifier = modifier,
+        profileData = profileData,
+        onSignOut = onSignOut
+    )
+}
+
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
@@ -81,6 +132,7 @@ fun ProfileScreen(
     var weeklyReport by remember(profileData.weeklyReport) {
         mutableStateOf(profileData.weeklyReport)
     }
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     val subtitleParts = buildList {
         if (profileData.major.isNotBlank()) add(profileData.major)
@@ -161,6 +213,14 @@ fun ProfileScreen(
                 fontSize = 15.sp,
                 color = TextPrimary
             )
+            if (profileData.groups.isEmpty()) {
+                Text(
+                    text = "You haven't joined any groups yet",
+                    modifier = Modifier.padding(top = 12.dp),
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            }
             profileData.groups.forEach { group ->
                 Row(
                     modifier = Modifier
@@ -243,13 +303,37 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        AppCard(onClick = onSignOut) {
+        AppCard(onClick = { showSignOutDialog = true }) {
             Text(
                 text = "Sign out",
                 fontSize = 14.sp,
                 color = Red
             )
         }
+    }
+
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            containerColor = Color.White,
+            title = { Text("Sign out", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = { Text("Are you sure you want to sign out?", color = TextSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    }
+                ) {
+                    Text("Sign out", color = Red)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 }
 

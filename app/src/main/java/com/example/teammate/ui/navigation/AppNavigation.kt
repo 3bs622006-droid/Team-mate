@@ -23,7 +23,7 @@ import com.example.teammate.ui.auth.RegisterScreen
 import com.example.teammate.ui.calendar.CalendarScreen
 import com.example.teammate.ui.dashboard.DashboardScreen
 import com.example.teammate.ui.onboarding.OnboardingScreen
-import com.example.teammate.ui.profile.ProfileScreen
+import com.example.teammate.ui.profile.ProfileRoute
 import com.example.teammate.ui.projects.ProjectsScreen
 import com.example.teammate.ui.team.TeamScreen
 import com.example.teammate.ui.theme.PrimaryGreen
@@ -231,7 +231,16 @@ fun AppNavigation() {
                 composable(Screen.Projects.route) { ProjectsScreen() }
                 composable(Screen.Calendar.route) { CalendarScreen() }
                 composable(Screen.Team.route) { TeamScreen() }
-                composable(Screen.Profile.route) { ProfileScreen() }
+                composable(Screen.Profile.route) {
+                    ProfileRoute(
+                        onSignOut = {
+                            TeamMateState.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
             }
         }
     }

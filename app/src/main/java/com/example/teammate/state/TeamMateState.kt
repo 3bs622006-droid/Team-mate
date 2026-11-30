@@ -8,12 +8,15 @@ import com.example.teammate.model.TeamMember
 import com.example.teammate.model.UserProfile
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 
 object TeamMateState {
 
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
     private var isListening = false
+    private var projectsListener: ListenerRegistration? = null
+    private var tasksListener: ListenerRegistration? = null
 
     val currentUser = mutableStateOf(
         UserProfile(
@@ -42,7 +45,7 @@ object TeamMateState {
         isListening = true
 
         // 1. الاستماع اللحظي للمشاريع من Firestore
-        db.collection("projects").addSnapshotListener { snapshot, error ->
+        projectsListener = db.collection("projects").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
 
             if (snapshot.isEmpty) {
@@ -64,7 +67,7 @@ object TeamMateState {
         }
 
         // 2. الاستماع اللحظي للتاسكات من Firestore
-        db.collection("tasks").addSnapshotListener { snapshot, error ->
+        tasksListener = db.collection("tasks").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
 
             tasks.clear()
@@ -97,6 +100,29 @@ object TeamMateState {
                 }
         }
     }
+
+    // تسجيل الخروج: نقفل الـ listeners، نمسح الداتا، ونطلّع اليوزر من Firebase
+    fun logout() {
+        projectsListener?.remove()
+        tasksListener?.remove()
+        projectsListener = null
+        tasksListener = null
+        isListening = false
+
+        projects.clear()
+        tasks.clear()
+
+        auth.signOut()
+
+        currentUser.value = UserProfile(
+            id = "",
+            name = "",
+            academicId = "",
+            email = "",
+            role = ""
+        )
+    }
+
     private fun seedInitialData() {
         val initialProjects = mapOf(
             "p1" to mapOf(
@@ -138,6 +164,7 @@ object TeamMateState {
             db.collection("tasks").add(task)
         }
     }
+
     fun toggleTaskCompletion(taskId: String) {
         val current = tasks.find { it.id == taskId } ?: return
         db.collection("tasks").document(taskId)
