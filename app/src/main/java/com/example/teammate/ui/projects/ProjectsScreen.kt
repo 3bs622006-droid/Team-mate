@@ -19,6 +19,7 @@ fun ProjectsScreen() {
     }
 
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
+    var projectToDelete by remember { mutableStateOf<ProjectUiItem?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var showAddProjectDialog by remember { mutableStateOf(false) }
 
@@ -113,9 +114,45 @@ fun ProjectsScreen() {
         items(filteredProjects, key = { it.id }) { project ->
             ProjectListCard(
                 project = project,
-                onClick = { selectedProjectId = project.id }
+                onClick = { selectedProjectId = project.id },
+                onLongClick = { projectToDelete = project }
             )
         }
+    }
+
+    projectToDelete?.let { project ->
+        AlertDialog(
+            containerColor = CardWhite,
+            onDismissRequest = { projectToDelete = null },
+            title = {
+                Text(
+                    text = "Delete Project",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to delete \"${project.title}\" and all its tasks?",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        TeamMateState.deleteProject(project.id)
+                        projectToDelete = null
+                    }
+                ) {
+                    Text("Delete", color = StatusErrorText, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectToDelete = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 
     if (showAddProjectDialog) {

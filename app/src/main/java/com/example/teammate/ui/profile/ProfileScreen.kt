@@ -24,6 +24,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -69,10 +71,6 @@ data class ProfileData(
     val weeklyReport: Boolean = false
 )
 
-/**
- * بتجهّز ProfileData من TeamMateState (اليوزر المسجل + مشاريعه + تاسكاته)
- * وبتعرضها في ProfileScreen. استخدميها في AppNavigation.
- */
 @Composable
 fun ProfileRoute(
     modifier: Modifier = Modifier,
@@ -113,6 +111,9 @@ fun ProfileRoute(
     ProfileScreen(
         modifier = modifier,
         profileData = profileData,
+        onSaveProfile = { newName, newId, newRole ->
+            TeamMateState.updateUserProfile(newName, newId, newRole)
+        },
         onSignOut = onSignOut
     )
 }
@@ -121,6 +122,7 @@ fun ProfileRoute(
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     profileData: ProfileData = ProfileData(),
+    onSaveProfile: (String, String, String) -> Unit = { _, _, _ -> },
     onSignOut: () -> Unit = {}
 ) {
     var deadlineReminders by remember(profileData.deadlineReminders) {
@@ -133,6 +135,11 @@ fun ProfileScreen(
         mutableStateOf(profileData.weeklyReport)
     }
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+
+    var editName by remember(profileData.name) { mutableStateOf(profileData.name) }
+    var editStudentId by remember(profileData.studentId) { mutableStateOf(profileData.studentId) }
+    var editRole by remember(profileData.major) { mutableStateOf(profileData.major) }
 
     val subtitleParts = buildList {
         if (profileData.major.isNotBlank()) add(profileData.major)
@@ -285,7 +292,15 @@ fun ProfileScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        AppCard {
+
+        AppCard(
+            onClick = {
+                editName = profileData.name
+                editStudentId = profileData.studentId
+                editRole = profileData.major
+                showEditDialog = true
+            }
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Account settings",
@@ -310,6 +325,79 @@ fun ProfileScreen(
                 color = Red
             )
         }
+    }
+
+    if (showEditDialog) {
+        val fieldColors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Green,
+            focusedLabelColor = Green,
+            cursorColor = Green
+        )
+
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Account settings",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editStudentId,
+                        onValueChange = { editStudentId = it },
+                        label = { Text("Student ID") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editRole,
+                        onValueChange = { editRole = it },
+                        label = { Text("Role (e.g. Team Leader)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (editName.isNotBlank()) {
+                            onSaveProfile(
+                                editName.trim(),
+                                editStudentId.trim(),
+                                editRole.trim().ifEmpty { "Member" }
+                            )
+                            showEditDialog = false
+                        }
+                    }
+                ) {
+                    Text("Save", color = Green, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 
     if (showSignOutDialog) {

@@ -44,25 +44,21 @@ object TeamMateState {
         if (isListening) return
         isListening = true
 
-        // 1. الاستماع اللحظي للمشاريع من Firestore
+        // 1. الاستماع اللحظي للمشاريع من Firestore بدون أي بيانات تلقائية
         projectsListener = db.collection("projects").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) return@addSnapshotListener
 
-            if (snapshot.isEmpty) {
-                seedInitialData()
-            } else {
-                projects.clear()
-                for (doc in snapshot.documents) {
-                    val project = Project(
-                        id = doc.id,
-                        title = doc.getString("title") ?: "",
-                        code = doc.getString("code") ?: "",
-                        description = doc.getString("description") ?: "",
-                        deadline = doc.getString("deadline") ?: "",
-                        memberIds = (doc.get("memberIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                    )
-                    projects.add(project)
-                }
+            projects.clear()
+            for (doc in snapshot.documents) {
+                val project = Project(
+                    id = doc.id,
+                    title = doc.getString("title") ?: "",
+                    code = doc.getString("code") ?: "",
+                    description = doc.getString("description") ?: "",
+                    deadline = doc.getString("deadline") ?: "",
+                    memberIds = (doc.get("memberIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+                )
+                projects.add(project)
             }
         }
 
@@ -123,45 +119,23 @@ object TeamMateState {
         )
     }
 
-    private fun seedInitialData() {
-        val initialProjects = mapOf(
-            "p1" to mapOf(
-                "title" to "Marketing",
-                "code" to "MN406L",
-                "description" to "Campaign planning and social media strategy for final semester presentation.",
-                "deadline" to "25 April 2026",
-                "memberIds" to listOf("u1", "u2", "u4")
-            ),
-            "p2" to mapOf(
-                "title" to "Statistics",
-                "code" to "ST210",
-                "description" to "Data analysis and probability distribution models using R and Python.",
-                "deadline" to "10 May 2026",
-                "memberIds" to listOf("u1", "u3", "u6")
-            ),
-            "p3" to mapOf(
-                "title" to "Business",
-                "code" to "B6301",
-                "description" to "Feasibility study and financial projection report for startup pitch.",
-                "deadline" to "02 May 2026",
-                "memberIds" to listOf("u1", "u2", "u3", "u5", "u6")
+    fun updateUserProfile(newName: String, newAcademicId: String, newRole: String) {
+        val current = currentUser.value
+        val updated = current.copy(
+            name = newName,
+            academicId = newAcademicId,
+            role = newRole
+        )
+        currentUser.value = updated
+
+        if (current.id.isNotBlank()) {
+            db.collection("users").document(current.id).update(
+                mapOf(
+                    "name" to newName,
+                    "academicId" to newAcademicId,
+                    "role" to newRole
+                )
             )
-        )
-
-        initialProjects.forEach { (docId, projData) ->
-            db.collection("projects").document(docId).set(projData)
-        }
-
-        val initialTasks = listOf(
-            mapOf("projectId" to "p1", "title" to "Design campaign slides", "assigneeName" to "Ahmed Reda", "dueDate" to "20 April 2026", "isCompleted" to true),
-            mapOf("projectId" to "p1", "title" to "Prepare mobile prototype", "assigneeName" to "Asmaa Attia", "dueDate" to "22 April 2026", "isCompleted" to false),
-            mapOf("projectId" to "p1", "title" to "Review final script", "assigneeName" to "Abdelrahman Mohamed", "dueDate" to "24 April 2026", "isCompleted" to false),
-            mapOf("projectId" to "p2", "title" to "Clean dataset & API", "assigneeName" to "Asmaa Elappasy", "dueDate" to "05 May 2026", "isCompleted" to true),
-            mapOf("projectId" to "p3", "title" to "Build Android module", "assigneeName" to "Norhan Khaled", "dueDate" to "28 April 2026", "isCompleted" to true)
-        )
-
-        initialTasks.forEach { task ->
-            db.collection("tasks").add(task)
         }
     }
 
@@ -180,6 +154,13 @@ object TeamMateState {
             "memberIds" to listOf(currentUser.value.id)
         )
         db.collection("projects").add(data)
+    }
+
+    fun deleteProject(projectId: String) {
+        db.collection("projects").document(projectId).delete()
+        tasks.filter { it.projectId == projectId }.forEach { task ->
+            db.collection("tasks").document(task.id).delete()
+        }
     }
 
     fun addTask(projectId: String, title: String, assigneeName: String, dueDate: String) {
