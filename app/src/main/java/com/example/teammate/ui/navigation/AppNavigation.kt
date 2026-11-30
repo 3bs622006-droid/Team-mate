@@ -235,7 +235,7 @@ fun AppNavigation() {
                     ProfileRoute(
                         onSignOut = {
                             TeamMateState.logout()
-                            navController.navigate(Screen.Login.route) {
+                            navController.navigate(Screen.Onboarding.route) {
                                 popUpTo(0) { inclusive = true }
                             }
                         }
