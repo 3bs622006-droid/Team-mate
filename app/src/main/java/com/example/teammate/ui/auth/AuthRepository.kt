@@ -26,13 +26,25 @@ class AuthRepository {
         academicId: String,
         password: String
     ): UserProfile {
+        val cleanId = academicId.trim()
+
+        val existing = db.collection("users")
+            .whereEqualTo("academicId", cleanId)
+            .limit(1)
+            .get()
+            .await()
+
+        if (!existing.isEmpty) {
+            throw DuplicateStudentIdException()
+        }
+
         val user = auth.createUserWithEmailAndPassword(email, password).await().user
             ?: throw IllegalStateException("Registration failed")
 
         val profile = UserProfile(
             id = user.uid,
             name = name,
-            academicId = academicId,
+            academicId = cleanId,
             email = email,
             role = "Member"
         )

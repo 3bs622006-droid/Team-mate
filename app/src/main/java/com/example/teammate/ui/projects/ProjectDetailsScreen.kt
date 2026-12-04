@@ -22,6 +22,12 @@ fun ProjectDetailsScreen(
     val project = TeamMateState.projects.find { it.id == projectId }
     val projectTasks = TeamMateState.tasks.filter { it.projectId == projectId }
 
+    var showEditProjectDialog by remember { mutableStateOf(false) }
+    var editTitleInput by remember(project) { mutableStateOf(project?.title ?: "Project") }
+    var editCodeInput by remember(project) { mutableStateOf(project?.code ?: "CS301") }
+    var editDeadlineInput by remember(project) { mutableStateOf(project?.deadline ?: "25 April 2026") }
+    var editErrorText by remember { mutableStateOf<String?>(null) }
+
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var taskTitleInput by remember { mutableStateOf("") }
     var selectedAssignee by remember {
@@ -29,7 +35,9 @@ fun ProjectDetailsScreen(
             TeamMateState.teamMembers.firstOrNull()?.name ?: "Abdelrahman Mohamed"
         )
     }
-    var taskDueDateInput by remember { mutableStateOf(project?.deadline ?: "25 April 2026") }
+    var taskDueDateInput by remember(project, editDeadlineInput) {
+        mutableStateOf(editDeadlineInput)
+    }
 
     var showAddResourceDialog by remember { mutableStateOf(false) }
     var resourceTitleInput by remember { mutableStateOf("") }
@@ -92,16 +100,23 @@ fun ProjectDetailsScreen(
         item {
             ProjectDetailsTopBar(
                 onBackClick = onBackClick,
-                onEditClick = onEditClick
+                onEditClick = {
+                    editTitleInput = editTitleInput.ifBlank { project?.title ?: "Project" }
+                    editCodeInput = editCodeInput.ifBlank { project?.code ?: "CS301" }
+                    editDeadlineInput = editDeadlineInput.ifBlank { project?.deadline ?: "25 April 2026" }
+                    editErrorText = null
+                    showEditProjectDialog = true
+                    onEditClick()
+                }
             )
         }
 
         item {
             ProjectHeaderBanner(
-                title = project?.title ?: "Project",
-                code = project?.code ?: "CS301",
+                title = editTitleInput,
+                code = editCodeInput,
                 statusText = statusText,
-                deadlineDate = project?.deadline ?: "25 April 2026",
+                deadlineDate = editDeadlineInput,
                 remainingText = "$totalCount tasks"
             )
         }
@@ -120,7 +135,10 @@ fun ProjectDetailsScreen(
                 onTaskClick = { clickedTask ->
                     TeamMateState.toggleTaskCompletion(clickedTask.id)
                 },
-                onAddTaskClick = { showAddTaskDialog = true }
+                onAddTaskClick = {
+                    taskDueDateInput = editDeadlineInput
+                    showAddTaskDialog = true
+                }
             )
         }
 
@@ -130,6 +148,83 @@ fun ProjectDetailsScreen(
                 onAddResourceClick = { showAddResourceDialog = true }
             )
         }
+    }
+
+    if (showEditProjectDialog) {
+        AlertDialog(
+            containerColor = CardWhite,
+            onDismissRequest = {
+                editErrorText = null
+                showEditProjectDialog = false
+            },
+            title = {
+                Text(
+                    text = "Edit Project",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editTitleInput,
+                        onValueChange = {
+                            editTitleInput = it
+                            editErrorText = null
+                        },
+                        label = { Text("Project Title") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editCodeInput,
+                        onValueChange = { editCodeInput = it },
+                        label = { Text("Course / Project Code") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editDeadlineInput,
+                        onValueChange = { editDeadlineInput = it },
+                        label = { Text("Deadline") },
+                        singleLine = true
+                    )
+                    if (editErrorText != null) {
+                        Text(
+                            text = editErrorText!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanTitle = editTitleInput.trim()
+                        if (cleanTitle.isEmpty()) {
+                            editErrorText = "Project title cannot be empty"
+                            return@TextButton
+                        }
+                        editTitleInput = cleanTitle
+                        editCodeInput = editCodeInput.trim().ifEmpty { "CS301" }
+                        editDeadlineInput = editDeadlineInput.trim().ifEmpty { "25 April 2026" }
+                        editErrorText = null
+                        showEditProjectDialog = false
+                    }
+                ) {
+                    Text("Save", color = PrimaryGreen, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        editErrorText = null
+                        showEditProjectDialog = false
+                    }
+                ) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 
     if (showAddTaskDialog) {
@@ -199,7 +294,7 @@ fun ProjectDetailsScreen(
                                 projectId = projectId,
                                 title = cleanTitle,
                                 assigneeName = selectedAssignee,
-                                dueDate = taskDueDateInput.trim().ifEmpty { "25 April 2026" }
+                                dueDate = taskDueDateInput.trim().ifEmpty { editDeadlineInput }
                             )
                             taskTitleInput = ""
                             showAddTaskDialog = false
