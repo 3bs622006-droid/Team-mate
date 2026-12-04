@@ -21,6 +21,10 @@ data class AuthUiState(
     val error: String? = null
 )
 
+class DuplicateStudentIdException(
+    message: String = "This student ID is already registered"
+) : Exception(message)
+
 class AuthViewModel(
     private val repository: AuthRepository = AuthRepository()
 ) : ViewModel() {
@@ -86,6 +90,7 @@ class AuthViewModel(
 
     // الترتيب مهم: WeakPassword لازم قبل InvalidCredentials
     private fun friendlyMessage(e: Exception): String = when (e) {
+        is DuplicateStudentIdException -> e.message ?: "This student ID is already registered"
         is FirebaseAuthWeakPasswordException -> "Password is too weak (min 6 characters)"
         is FirebaseAuthUserCollisionException -> "This email is already registered"
         is FirebaseAuthInvalidUserException,

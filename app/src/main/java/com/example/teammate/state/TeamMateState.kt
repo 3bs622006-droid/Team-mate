@@ -156,6 +156,17 @@ object TeamMateState {
         db.collection("projects").add(data)
     }
 
+    fun updateProject(projectId: String, title: String, code: String, deadline: String) {
+        if (projectId.isBlank()) return
+        db.collection("projects").document(projectId).update(
+            mapOf(
+                "title" to title,
+                "code" to code,
+                "deadline" to deadline
+            )
+        )
+    }
+
     fun deleteProject(projectId: String) {
         db.collection("projects").document(projectId).delete()
         tasks.filter { it.projectId == projectId }.forEach { task ->
