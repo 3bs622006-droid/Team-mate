@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.teammate.state.TeamMateState
@@ -14,8 +15,10 @@ import com.example.teammate.ui.theme.*
 
 @Composable
 fun ProjectsScreen() {
+    val context = LocalContext.current
+
     LaunchedEffect(Unit) {
-        TeamMateState.startFirestoreSync()
+        TeamMateState.startFirestoreSync(context)
     }
 
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
@@ -36,13 +39,17 @@ fun ProjectsScreen() {
         return
     }
 
-    val allTasks = TeamMateState.tasks
-    val memberInitialsList = TeamMateState.teamMembers.map { member ->
-        member.name.split(" ")
-            .filter { it.isNotBlank() }
-            .take(2)
-            .joinToString("") { it.first().uppercase() }
-    }.ifEmpty { listOf("AM", "AA", "NK") }
+    val teamInitials = TeamMateState.teamMembers
+        .map { member ->
+            member.initials.ifBlank {
+                member.name
+                    .split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercase() }
+            }
+        }
+        .filter { it.isNotBlank() }
 
     val liveProjects = TeamMateState.projects.mapIndexed { index, project ->
         val progressFloat = TeamMateState.getProjectProgress(project.id).coerceIn(0f, 1f)
@@ -54,21 +61,6 @@ fun ProjectsScreen() {
             else -> Triple("On Track", StatusSuccessText, StatusSuccessBg)
         }
 
-        val projectTasks = allTasks.filter { it.projectId == project.id }
-        val assignedInitials = projectTasks
-            .map { task ->
-                task.assigneeName.split(" ")
-                    .filter { it.isNotBlank() }
-                    .take(2)
-                    .joinToString("") { it.first().uppercase() }
-            }
-            .distinct()
-            .ifEmpty {
-                project.memberIds.mapNotNull { mId ->
-                    TeamMateState.teamMembers.find { it.id == mId }?.initials
-                }.ifEmpty { memberInitialsList.take(3) }
-            }
-
         ProjectUiItem(
             id = project.id,
             title = project.title,
@@ -79,7 +71,7 @@ fun ProjectsScreen() {
             progress = progressFloat,
             percentage = percent,
             deadlineText = project.deadline.ifBlank { "15 May 2026" },
-            memberInitials = assignedInitials
+            memberInitials = teamInitials
         )
     }
 

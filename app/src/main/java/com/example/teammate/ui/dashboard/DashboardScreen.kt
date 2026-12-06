@@ -35,9 +35,15 @@ fun DashboardScreen(
     val firstName = currentUser.name.substringBefore(" ").ifBlank { "there" }
 
     val projects = TeamMateState.projects
-    val allTasks = TeamMateState.tasks
-    val completedTasksCount = allTasks.count { it.isCompleted }
-    val totalTasksCount = allTasks.size
+    val projectIds = projects.map { it.id }.toSet()
+
+    // عرض التاسكات المرتبطة ببروجيكت موجود فقط حتى لا تظهر بيانات قديمة بعد حذف البروجيكتس
+    val visibleTasks = TeamMateState.tasks.filter { task ->
+        task.projectId in projectIds
+    }
+
+    val completedTasksCount = visibleTasks.count { it.isCompleted }
+    val totalTasksCount = visibleTasks.size
     val completionProgress = if (totalTasksCount > 0) {
         completedTasksCount.toFloat() / totalTasksCount.toFloat()
     } else {
@@ -45,7 +51,7 @@ fun DashboardScreen(
     }
     val completionPercentage = (completionProgress * 100).toInt()
 
-    val pendingTasks = allTasks.filter { !it.isCompleted }
+    val pendingTasks = visibleTasks.filter { !it.isCompleted }
 
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var hasUnreadNotifications by remember { mutableStateOf(true) }
