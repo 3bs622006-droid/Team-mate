@@ -13,8 +13,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.*
 import com.example.teammate.state.TeamMateState
 import com.example.teammate.ui.auth.AuthRepository
@@ -26,7 +29,9 @@ import com.example.teammate.ui.onboarding.OnboardingScreen
 import com.example.teammate.ui.profile.ProfileRoute
 import com.example.teammate.ui.projects.ProjectsScreen
 import com.example.teammate.ui.team.TeamScreen
+import com.example.teammate.ui.theme.CardWhite
 import com.example.teammate.ui.theme.PrimaryGreen
+import com.example.teammate.ui.theme.TextSecondary
 
 sealed class Screen(val route: String, val title: String = "", val icon: ImageVector? = null) {
     object Onboarding : Screen("onboarding")
@@ -55,13 +60,11 @@ val HeroBoundsTransform = BoundsTransform { _, _ ->
 fun AppNavigation() {
     val navController = rememberNavController()
 
-    // لو اليوزر عامل Login قبل كده يفتح على Dashboard مباشرة
     val authRepository = remember { AuthRepository() }
     val startDestination = remember {
         if (authRepository.isLoggedIn) Screen.Dashboard.route else Screen.Onboarding.route
     }
 
-    // تحميل بيانات اليوزر وبدء مزامنة Firestore لو فيه جلسة محفوظة
     LaunchedEffect(Unit) {
         if (authRepository.isLoggedIn) {
             runCatching { authRepository.loadCurrentProfile() }
@@ -94,22 +97,41 @@ fun AppNavigation() {
     Scaffold(
         bottomBar = {
             if (shouldShowBottomBar) {
-                NavigationBar(containerColor = Color.White) {
+                NavigationBar(
+                    containerColor = CardWhite,
+                    tonalElevation = 0.dp
+                ) {
                     bottomNavItems.forEach { screen ->
+                        val isSelected = currentRoute == screen.route
                         NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { navigateToTab(screen.route) },
+                            alwaysShowLabel = true,
                             icon = {
-                                screen.icon?.let {
-                                    Icon(it, contentDescription = screen.title)
+                                screen.icon?.let { iconVector ->
+                                    Icon(
+                                        imageVector = iconVector,
+                                        contentDescription = screen.title
+                                    )
                                 }
                             },
-                            label = { Text(screen.title) },
-                            selected = currentRoute == screen.route,
+                            label = {
+                                Text(
+                                    text = screen.title,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = PrimaryGreen,
                                 selectedTextColor = PrimaryGreen,
-                                indicatorColor = PrimaryGreen.copy(alpha = 0.12f)
-                            ),
-                            onClick = { navigateToTab(screen.route) }
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary,
+                                indicatorColor = PrimaryGreen.copy(alpha = 0.14f)
+                            )
                         )
                     }
                 }

@@ -21,6 +21,7 @@ fun ProjectDetailsScreen(
 ) {
     val project = TeamMateState.projects.find { it.id == projectId }
     val projectTasks = TeamMateState.tasks.filter { it.projectId == projectId }
+    val teamNames = TeamMateState.teamMembers.map { it.name }.filter { it.isNotBlank() }
 
     var showEditProjectDialog by remember { mutableStateOf(false) }
     var editTitleInput by remember(project) { mutableStateOf(project?.title ?: "Project") }
@@ -30,13 +31,15 @@ fun ProjectDetailsScreen(
 
     var showAddTaskDialog by remember { mutableStateOf(false) }
     var taskTitleInput by remember { mutableStateOf("") }
-    var selectedAssignee by remember {
-        mutableStateOf(
-            TeamMateState.teamMembers.firstOrNull()?.name ?: "Abdelrahman Mohamed"
-        )
-    }
+    var selectedAssignee by remember { mutableStateOf(teamNames.firstOrNull() ?: "") }
     var taskDueDateInput by remember(project, editDeadlineInput) {
         mutableStateOf(editDeadlineInput)
+    }
+
+    LaunchedEffect(teamNames) {
+        if (selectedAssignee !in teamNames) {
+            selectedAssignee = teamNames.firstOrNull() ?: ""
+        }
     }
 
     var showAddResourceDialog by remember { mutableStateOf(false) }
@@ -136,6 +139,9 @@ fun ProjectDetailsScreen(
                     TeamMateState.toggleTaskCompletion(clickedTask.id)
                 },
                 onAddTaskClick = {
+                    if (selectedAssignee !in teamNames) {
+                        selectedAssignee = teamNames.firstOrNull() ?: ""
+                    }
                     taskDueDateInput = editDeadlineInput
                     showAddTaskDialog = true
                 }
@@ -204,9 +210,17 @@ fun ProjectDetailsScreen(
                             editErrorText = "Project title cannot be empty"
                             return@TextButton
                         }
+                        val cleanCode = editCodeInput.trim().ifEmpty { "CS301" }
+                        val cleanDeadline = editDeadlineInput.trim().ifEmpty { "25 April 2026" }
                         editTitleInput = cleanTitle
-                        editCodeInput = editCodeInput.trim().ifEmpty { "CS301" }
-                        editDeadlineInput = editDeadlineInput.trim().ifEmpty { "25 April 2026" }
+                        editCodeInput = cleanCode
+                        editDeadlineInput = cleanDeadline
+                        TeamMateState.updateProject(
+                            projectId = projectId,
+                            title = cleanTitle,
+                            code = cleanCode,
+                            deadline = cleanDeadline
+                        )
                         editErrorText = null
                         showEditProjectDialog = false
                     }
@@ -228,9 +242,6 @@ fun ProjectDetailsScreen(
     }
 
     if (showAddTaskDialog) {
-        val teamNames = TeamMateState.teamMembers.map { it.name }
-            .ifEmpty { listOf("Abdelrahman Mohamed", "Asmaa Attia", "Norhan Khaled") }
-
         AlertDialog(
             containerColor = CardWhite,
             onDismissRequest = {
@@ -263,37 +274,47 @@ fun ProjectDetailsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary
                     )
-                    teamNames.forEach { memberName ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedAssignee = memberName }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selectedAssignee == memberName,
-                                onClick = { selectedAssignee = memberName },
-                                colors = RadioButtonDefaults.colors(selectedColor = PrimaryGreen)
-                            )
-                            Text(
-                                text = memberName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
-                            )
+                    if (teamNames.isEmpty()) {
+                        Text(
+                            text = "No team members added yet. Add members from the Team screen first.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    } else {
+                        teamNames.forEach { memberName ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedAssignee = memberName }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedAssignee == memberName,
+                                    onClick = { selectedAssignee = memberName },
+                                    colors = RadioButtonDefaults.colors(selectedColor = PrimaryGreen)
+                                )
+                                Text(
+                                    text = memberName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary
+                                )
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = teamNames.isNotEmpty(),
                     onClick = {
                         val cleanTitle = taskTitleInput.trim()
-                        if (cleanTitle.isNotEmpty()) {
+                        val assigneeToSave = selectedAssignee.ifBlank { teamNames.firstOrNull().orEmpty() }
+                        if (cleanTitle.isNotEmpty() && assigneeToSave.isNotEmpty()) {
                             TeamMateState.addTask(
                                 projectId = projectId,
                                 title = cleanTitle,
-                                assigneeName = selectedAssignee,
+                                assigneeName = assigneeToSave,
                                 dueDate = taskDueDateInput.trim().ifEmpty { editDeadlineInput }
                             )
                             taskTitleInput = ""

@@ -42,11 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.teammate.model.TeamMember
 import com.example.teammate.state.TeamMateState
+import com.example.teammate.ui.theme.BackgroundGray
 import com.example.teammate.ui.theme.CardWhite
 import com.example.teammate.ui.theme.DarkGreen
 import com.example.teammate.ui.theme.PrimaryGreen
@@ -120,8 +121,10 @@ private fun memberColorAt(index: Int): MemberColorTheme =
 fun TeamScreen(
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     LaunchedEffect(Unit) {
-        TeamMateState.startFirestoreSync()
+        TeamMateState.startFirestoreSync(context)
     }
 
     val allTasks = TeamMateState.tasks
@@ -149,12 +152,12 @@ fun TeamScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = SurfaceVariantLight,
+        containerColor = BackgroundGray,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SurfaceVariantLight)
+                    .background(BackgroundGray)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -248,23 +251,7 @@ fun TeamScreen(
                         val cleanName = nameInput.trim()
                         val cleanRole = roleInput.trim()
                         if (cleanName.isNotEmpty() && cleanRole.isNotEmpty()) {
-                            val initials = cleanName
-                                .split(" ")
-                                .filter { it.isNotBlank() }
-                                .take(2)
-                                .joinToString("") { it.first().uppercase() }
-                            val newId = "u${System.currentTimeMillis()}"
-                            val emailSlug = cleanName.lowercase().replace(" ", "")
-
-                            TeamMateState.teamMembers.add(
-                                TeamMember(
-                                    id = newId,
-                                    name = cleanName,
-                                    role = cleanRole,
-                                    initials = initials,
-                                    email = "$emailSlug@university.edu.eg"
-                                )
-                            )
+                            TeamMateState.addTeamMember(cleanName, cleanRole)
                             nameInput = ""
                             roleInput = ""
                             showAddDialog = false
@@ -308,7 +295,7 @@ fun TeamScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        TeamMateState.teamMembers.removeAll { it.id == target.id }
+                        TeamMateState.removeTeamMember(target.id)
                         memberToDelete = null
                     }
                 ) {
@@ -341,7 +328,7 @@ private fun ContributionSplitCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, SurfaceVariantLight, RoundedCornerShape(16.dp))
+                .border(1.dp, BackgroundGray, RoundedCornerShape(16.dp))
                 .padding(16.dp)
         ) {
             Text(
@@ -358,7 +345,7 @@ private fun ContributionSplitCard(
                     .fillMaxWidth()
                     .height(10.dp)
                     .clip(CircleShape)
-                    .background(SurfaceVariantLight)
+                    .background(BackgroundGray)
             ) {
                 if (memberCount > 0) {
                     val totalWeight = members.sumOf { it.progressPercent.coerceAtLeast(1) }.toFloat()
@@ -499,7 +486,7 @@ private fun TeamMemberCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(CircleShape)
-                    .background(SurfaceVariantLight)
+                    .background(BackgroundGray)
             ) {
                 if (progressFraction > 0f) {
                     Box(
