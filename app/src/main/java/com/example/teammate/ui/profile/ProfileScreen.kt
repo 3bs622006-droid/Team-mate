@@ -80,9 +80,14 @@ fun ProfileRoute(
     val projects = TeamMateState.projects
     val tasks = TeamMateState.tasks
 
+    val activeProjectIds = projects.map { it.id }.toSet()
     val profileData = run {
         val myProjects = projects.filter { user.id.isNotBlank() && user.id in it.memberIds }
-        val myTasks = tasks.filter { user.name.isNotBlank() && it.assigneeName == user.name }
+        val myTasks = tasks.filter {
+            it.projectId in activeProjectIds &&
+                    user.name.isNotBlank() &&
+                    it.assigneeName.equals(user.name, ignoreCase = true)
+        }
         val doneCount = myTasks.count { it.isCompleted }
         val percent = if (myTasks.isEmpty()) 0 else (doneCount * 100) / myTasks.size
 

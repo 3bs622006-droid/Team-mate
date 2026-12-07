@@ -24,12 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -76,6 +81,7 @@ import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -91,17 +97,17 @@ enum class CalendarEventType(
         chipBg = LightGreenBg,
         chipText = DarkGreen
     ),
-    MEETING(
-        label = "Meetings",
-        dotColor = StatusInfoText,
-        chipBg = StatusInfoBg,
-        chipText = StatusInfoText
-    ),
     MILESTONE(
         label = "Milestones",
         dotColor = StatusWarningText,
         chipBg = StatusWarningBg,
         chipText = StatusWarningText
+    ),
+    MEETING(
+        label = "Meetings",
+        dotColor = StatusInfoText,
+        chipBg = StatusInfoBg,
+        chipText = StatusInfoText
     ),
     REMINDER(
         label = "Reminders",
@@ -163,6 +169,16 @@ class CalendarViewModel : ViewModel() {
         }
     }
 
+    fun jumpToToday() {
+        val today = LocalDate.now()
+        _uiState.update { state ->
+            state.copy(
+                selectedDate = today,
+                visibleMonth = YearMonth.from(today)
+            )
+        }
+    }
+
     fun toggleFilter(type: CalendarEventType) {
         _uiState.update { state ->
             state.copy(activeFilter = if (state.activeFilter == type) null else type)
@@ -178,15 +194,21 @@ class CalendarViewModel : ViewModel() {
 
 private fun parseFlexibleDate(rawDate: String): LocalDate {
     val clean = rawDate.trim()
-    val formatters = listOf(
-        DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH),
-        DateTimeFormatter.ISO_LOCAL_DATE
+    val patterns = listOf(
+        "d MMMM yyyy",
+        "dd MMMM yyyy",
+        "d MMM yyyy",
+        "dd MMM yyyy",
+        "yyyy-MM-dd",
+        "d/M/yyyy",
+        "dd/MM/yyyy"
     )
-    for (formatter in formatters) {
+    for (pattern in patterns) {
         try {
+            val formatter = DateTimeFormatterBuilder()
+                .parseCaseInsensitive()
+                .appendPattern(pattern)
+                .toFormatter(Locale.ENGLISH)
             return LocalDate.parse(clean, formatter)
         } catch (_: Exception) {
         }
@@ -199,28 +221,39 @@ fun CalendarScreen(
     modifier: Modifier = Modifier,
     viewModel: CalendarViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+
     LaunchedEffect(Unit) {
-        TeamMateState.startFirestoreSync()
+        TeamMateState.startFirestoreSync(context)
     }
 
     val state by viewModel.uiState.collectAsState()
     val projects = TeamMateState.projects
     val tasks = TeamMateState.tasks
 
+    var showAddEventDialog by remember { mutableStateOf(false) }
+    var eventTitleInput by remember { mutableStateOf("") }
+    var eventNoteInput by remember { mutableStateOf("") }
+    var selectedEventType by remember { mutableStateOf(CalendarEventType.MEETING) }
+
     val syncedEvents = remember(projects.toList(), tasks.toList()) {
-        val taskEvents = tasks.map { task ->
-            val project = projects.find { it.id == task.projectId }
-            val projectLabel = project?.title ?: "Team Project"
-            CalendarAgendaItem(
-                id = "task_${task.id}",
-                title = task.title,
-                subtitle = "$projectLabel · ${task.assigneeName}",
-                date = parseFlexibleDate(task.dueDate),
-                type = CalendarEventType.TASK_DEADLINE,
-                taskId = task.id,
-                isCompleted = task.isCompleted
-            )
-        }
+        val activeProjectIds = projects.map { it.id }.toSet()
+
+        val taskEvents = tasks
+            .filter { it.projectId in activeProjectIds }
+            .map { task ->
+                val project = projects.find { it.id == task.projectId }
+                val projectLabel = project?.title ?: "Team Project"
+                CalendarAgendaItem(
+                    id = "task_${task.id}",
+                    title = task.title,
+                    subtitle = "$projectLabel · ${task.assigneeName}",
+                    date = parseFlexibleDate(task.dueDate),
+                    type = CalendarEventType.TASK_DEADLINE,
+                    taskId = task.id,
+                    isCompleted = task.isCompleted
+                )
+            }
 
         val milestoneEvents = projects.map { project ->
             CalendarAgendaItem(
@@ -232,38 +265,113 @@ fun CalendarScreen(
             )
         }
 
-        val today = LocalDate.now()
-        val staticTeamEvents = listOf(
-            CalendarAgendaItem(
-                id = "meet_1",
-                title = "Team Sprint Sync",
-                subtitle = "Meeting · Weekly progress review",
-                date = today,
-                type = CalendarEventType.MEETING
-            ),
-            CalendarAgendaItem(
-                id = "rem_1",
-                title = "Final Demo Rehearsal",
-                subtitle = "Reminder · Check all screens on develop",
-                date = today.plusDays(2),
-                type = CalendarEventType.REMINDER
-            )
-        )
-
-        taskEvents + milestoneEvents + staticTeamEvents
+        taskEvents + milestoneEvents
     }
 
-    val mergedState = state.copy(events = syncedEvents)
+    val mergedState = state.copy(events = syncedEvents + state.events)
 
     CalendarScreenContent(
         state = mergedState,
         onPreviousMonth = viewModel::previousMonth,
         onNextMonth = viewModel::nextMonth,
+        onJumpToToday = viewModel::jumpToToday,
+        onAddEventClick = { showAddEventDialog = true },
         onSelectDate = viewModel::selectDate,
         onToggleFilter = viewModel::toggleFilter,
         onToggleTask = { taskId -> TeamMateState.toggleTaskCompletion(taskId) },
         modifier = modifier
     )
+
+    if (showAddEventDialog) {
+        val formattedDate = state.selectedDate.format(
+            DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+        )
+        AlertDialog(
+            containerColor = CardWhite,
+            onDismissRequest = {
+                showAddEventDialog = false
+                eventTitleInput = ""
+                eventNoteInput = ""
+            },
+            title = {
+                Text(
+                    text = "Add Event ($formattedDate)",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = eventTitleInput,
+                        onValueChange = { eventTitleInput = it },
+                        label = { Text("Event Title") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = eventNoteInput,
+                        onValueChange = { eventNoteInput = it },
+                        label = { Text("Details (optional)") },
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(CalendarEventType.MEETING, CalendarEventType.REMINDER).forEach { type ->
+                            val selected = selectedEventType == type
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) type.chipText else type.chipBg,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { selectedEventType = type }
+                            ) {
+                                Text(
+                                    text = type.label.removeSuffix("s"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (selected) CardWhite else type.chipText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanTitle = eventTitleInput.trim()
+                        if (cleanTitle.isNotEmpty()) {
+                            viewModel.addEvent(
+                                CalendarAgendaItem(
+                                    id = "custom_${System.currentTimeMillis()}",
+                                    title = cleanTitle,
+                                    subtitle = eventNoteInput.trim().ifEmpty { selectedEventType.label.removeSuffix("s") },
+                                    date = state.selectedDate,
+                                    type = selectedEventType
+                                )
+                            )
+                            eventTitleInput = ""
+                            eventNoteInput = ""
+                            showAddEventDialog = false
+                        }
+                    }
+                ) {
+                    Text("Add", color = PrimaryGreen, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddEventDialog = false
+                        eventTitleInput = ""
+                        eventNoteInput = ""
+                    }
+                ) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -271,6 +379,8 @@ fun CalendarScreenContent(
     state: CalendarUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToToday: () -> Unit = {},
+    onAddEventClick: () -> Unit = {},
     onSelectDate: (LocalDate) -> Unit,
     onToggleFilter: (CalendarEventType) -> Unit,
     onToggleTask: (String) -> Unit = {},
@@ -324,6 +434,16 @@ fun CalendarScreenContent(
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.selectedDate != LocalDate.now()) {
+                        TextButton(onClick = onJumpToToday) {
+                            Text(
+                                text = "Today",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryGreen
+                            )
+                        }
+                    }
                     IconButton(onClick = onPreviousMonth) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -336,6 +456,13 @@ fun CalendarScreenContent(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = "Next month",
                             tint = TextPrimary
+                        )
+                    }
+                    IconButton(onClick = onAddEventClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add event",
+                            tint = PrimaryGreen
                         )
                     }
                 }

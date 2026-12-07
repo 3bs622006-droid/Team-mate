@@ -127,7 +127,8 @@ fun TeamScreen(
         TeamMateState.startFirestoreSync(context)
     }
 
-    val allTasks = TeamMateState.tasks
+    val activeProjectIds = TeamMateState.projects.map { it.id }.toSet()
+    val allTasks = TeamMateState.tasks.filter { it.projectId in activeProjectIds }
     val members = TeamMateState.teamMembers.map { member ->
         val memberTasks = allTasks.filter {
             it.assigneeName.equals(member.name, ignoreCase = true)
